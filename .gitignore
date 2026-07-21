@@ -1,0 +1,53 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+backend/.venv/
+
+# Variáveis sensíveis
+.env
+backend/.env
+frontend/.env
+*.env
+
+# Node
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.vite/
+
+# Logs
+*.log
+logs/
+
+# Dados locais / bases pesadas
+backend/data/
+!backend/data/.gitkeep
+
+# Temporários
+*.tmp
+*.bak
+~$*
+.DS_Store
+Thumbs.db
+
+# Artefatos locais do backend
+backend/drivers/
+backend/runtime/
+backend/outputs/
+backend/diagnostico_*.py
+backend/patch_*.py
+
+# Config local opcional
+backend/.gitignore
+
+# Scripts locais/temporarios
+backend/scripts/
