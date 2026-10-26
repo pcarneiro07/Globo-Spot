@@ -32,11 +32,25 @@ DIARIO_START_MIN = 4 * 60
 DIARIO_END_MIN = 23 * 60 + 59
 DIARIO_CHART_PADDING_MIN = 15
 
-DIARIO_TARGET_PROGRAMS = [
+PROGRAMAS_JORNALISMO = [
     "Bom Dia Cidade",
     "EPTV1",
     "Globo Esporte",
     "EPTV2",
+]
+
+PROGRAMAS_ENTRETENIMENTO = [
+    "EP Agro",
+    "Mais Caminhos",
+    "Terra da Gente",
+    "Espia Só",
+]
+
+# A ordem preserva a sequência preferencial dos gráficos. A lista final é
+# sempre a interseção destes candidatos com a grade filtrada da referência.
+DIARIO_TARGET_PROGRAMS = [
+    *PROGRAMAS_JORNALISMO,
+    *PROGRAMAS_ENTRETENIMENTO,
 ]
 
 DIARIO_PROGRAM_ALIASES = {
@@ -44,6 +58,10 @@ DIARIO_PROGRAM_ALIASES = {
     "EPTV1": {"eptv1"},
     "Globo Esporte": {"globoesporte"},
     "EPTV2": {"eptv2"},
+    "EP Agro": {"epagro"},
+    "Mais Caminhos": {"maiscaminhos"},
+    "Terra da Gente": {"terradagente"},
+    "Espia Só": {"espiaso"},
 }
 
 DIARIO_PROGRAM_FALLBACK_COLORS = {
@@ -51,6 +69,10 @@ DIARIO_PROGRAM_FALLBACK_COLORS = {
     "EPTV1": "#7C3AED",
     "Globo Esporte": "#059669",
     "EPTV2": "#EA580C",
+    "EP Agro": "#0F766E",
+    "Mais Caminhos": "#0891B2",
+    "Terra da Gente": "#65A30D",
+    "Espia Só": "#DB2777",
 }
 
 
@@ -549,14 +571,19 @@ def _get_program_color(
 
 
 def _allowed_target_programs(praca: str) -> list[str]:
+    journalism_programs = list(PROGRAMAS_JORNALISMO)
+
     if praca == "Eptv Sul De Minas":
-        return [
-            "Bom Dia Cidade",
-            "EPTV1",
-            "EPTV2",
+        journalism_programs = [
+            program
+            for program in journalism_programs
+            if program != "Globo Esporte"
         ]
 
-    return list(DIARIO_TARGET_PROGRAMS)
+    return [
+        *journalism_programs,
+        *PROGRAMAS_ENTRETENIMENTO,
+    ]
 
 
 def _build_program_charts(

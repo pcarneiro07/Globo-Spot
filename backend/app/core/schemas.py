@@ -562,6 +562,10 @@ class ImportUploadSummary(BaseModel):
     kind: ImportKind
     total_rows: int
     standardized_rows: int
+    valid_rows: int = 0
+    rejected_rows: int = 0
+    rejection_reasons: Dict[str, int] = Field(default_factory=dict)
+    source_files: List[str] = Field(default_factory=list)
     pracas_detectadas: List[PracaName]
     first_available: Optional[Union[date, datetime]] = None
     last_available: Optional[Union[date, datetime]] = None
@@ -571,9 +575,18 @@ class ImportPreviewRow(BaseModel):
     data: Dict[str, Union[str, int, float, None]]
 
 
+class ImportRejectedRow(BaseModel):
+    source_file: str
+    row_number: int
+    reason: str
+    data: Dict[str, Union[str, int, float, None]] = Field(default_factory=dict)
+
+
 class ImportPreviewResponse(BaseResponse):
     summary: ImportUploadSummary
     preview: List[Dict[str, Union[str, int, float, None]]]
+    rejected_preview: List[ImportRejectedRow] = Field(default_factory=list)
+    upload_token: Optional[str] = None
 
 
 class DuplicateSampleRow(BaseModel):
@@ -581,6 +594,9 @@ class DuplicateSampleRow(BaseModel):
     key: str
     old: Optional[float] = None
     new: Optional[float] = None
+    conflict_type: Literal["internal", "master"] = "master"
+    source_file: Optional[str] = None
+    row_number: Optional[int] = None
 
 
 class DuplicateCheckResponse(BaseResponse):
@@ -588,6 +604,9 @@ class DuplicateCheckResponse(BaseResponse):
     total_rows: int
     duplicated_rows: int
     new_rows: int
+    internal_duplicated_rows: int = 0
+    master_duplicated_rows: int = 0
+    conflicting_keys: int = 0
     duplicated_by_praca: Dict[PracaName, int]
     duplicate_keys_by_praca: Dict[PracaName, List[str]]
     sample: List[DuplicateSampleRow]
@@ -609,12 +628,19 @@ class ImportCommitResultByPraca(BaseModel):
     linhas_upload_na_praca: int
     linhas_concat_before_dedup: int
     linhas_final_written: int
+    linhas_inseridas: int = 0
+    linhas_substituidas: int = 0
 
 
 class ImportCommitResponse(BaseResponse):
     kind: ImportKind
     replaced_duplicates: bool
     results: List[ImportCommitResultByPraca]
+    operation_id: Optional[str] = None
+    inserted_rows: int = 0
+    replaced_rows: int = 0
+    rejected_rows: int = 0
+    rolled_back: bool = False
 
 
 # ============================================================

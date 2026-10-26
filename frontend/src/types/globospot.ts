@@ -270,14 +270,27 @@ export interface ImportUploadSummary {
   kind: "spot" | "totais";
   total_rows: number;
   standardized_rows: number;
+  valid_rows: number;
+  rejected_rows: number;
+  rejection_reasons: Record<string, number>;
+  source_files: string[];
   pracas_detectadas: PracaName[];
   first_available: string | null;
   last_available: string | null;
 }
 
+export interface ImportRejectedRow {
+  source_file: string;
+  row_number: number;
+  reason: string;
+  data: Record<string, string | number | null>;
+}
+
 export interface ImportPreviewResponse extends BaseResponse {
   summary: ImportUploadSummary;
   preview: Record<string, string | number | null>[];
+  rejected_preview: ImportRejectedRow[];
+  upload_token: string | null;
 }
 
 export interface DuplicateCheckResponse extends BaseResponse {
@@ -285,6 +298,9 @@ export interface DuplicateCheckResponse extends BaseResponse {
   total_rows: number;
   duplicated_rows: number;
   new_rows: number;
+  internal_duplicated_rows: number;
+  master_duplicated_rows: number;
+  conflicting_keys: number;
   duplicated_by_praca: Record<string, number>;
   duplicate_keys_by_praca: Record<string, string[]>;
   sample: {
@@ -292,6 +308,27 @@ export interface DuplicateCheckResponse extends BaseResponse {
     key: string;
     old: number | null;
     new: number | null;
+    conflict_type: "internal" | "master";
+    source_file: string | null;
+    row_number: number | null;
+  }[];
+}
+
+export interface ImportCommitResponse extends BaseResponse {
+  kind: "spot" | "totais";
+  replaced_duplicates: boolean;
+  operation_id: string | null;
+  inserted_rows: number;
+  replaced_rows: number;
+  rejected_rows: number;
+  rolled_back: boolean;
+  results: {
+    praca: PracaName;
+    linhas_upload_na_praca: number;
+    linhas_concat_before_dedup: number;
+    linhas_final_written: number;
+    linhas_inseridas: number;
+    linhas_substituidas: number;
   }[];
 }
 

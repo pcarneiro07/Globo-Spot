@@ -1,6 +1,8 @@
 # backend/app/repositories/csv_repository.py
 
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -12,13 +14,60 @@ from app.services.filters_service import (
     agg_curve,
     apply_unicas_filters,
 )
-from app.services.grades_service import load_all_grades_raw, resolve_grade_dates
-from app.services.masters_service import load_all_data_spot, load_tvs_totais_masters
+from app.services.grades_service import (
+    clear_grades_cache,
+    load_all_grades_raw,
+    resolve_grade_dates,
+)
+from app.services.masters_service import (
+    get_spot_master_path,
+    get_totais_master_path,
+    read_master_spot,
+    read_master_totais,
+)
+
+
+def _file_signature(path: Path) -> tuple[str, int, int]:
+    resolved = path.resolve()
+    if not resolved.exists():
+        return str(resolved), 0, 0
+    stat = resolved.stat()
+    return str(resolved), int(stat.st_mtime_ns), int(stat.st_size)
+
+
+@lru_cache(maxsize=12)
+def _load_spot_master_cached(
+    praca: str,
+    _path: str,
+    _mtime_ns: int,
+    _size: int,
+) -> pd.DataFrame:
+    return read_master_spot(praca)
+
+
+@lru_cache(maxsize=12)
+def _load_totais_master_cached(
+    praca: str,
+    _path: str,
+    _mtime_ns: int,
+    _size: int,
+) -> pd.DataFrame:
+    return read_master_totais(praca)
+
+
+def clear_csv_repository_cache(kind: Optional[str] = None) -> None:
+    """Invalida somente caches locais relacionados ao conjunto informado."""
+    if kind in {None, "spot"}:
+        _load_spot_master_cached.cache_clear()
+    if kind in {None, "totais"}:
+        _load_totais_master_cached.cache_clear()
+    if kind in {None, "grades"}:
+        clear_grades_cache()
 
 
 class CsvRepository:
     """
-    Repositório de fallback usando os CSVs/Excel locais atuais.
+    Repositório da fonte CSV/Excel local.
 
     Ele mantém o comportamento legado:
     - carrega mestres locais;
@@ -53,22 +102,8 @@ class CsvRepository:
         - _dow
         - _date
         """
-        df_all = load_all_data_spot()
-
-        if df_all is None or df_all.empty:
-            return pd.DataFrame(
-                columns=[
-                    "dt",
-                    "praça_identificada",
-                    TVS_UNICAS_METRIC_COL,
-                    "_dt",
-                    "_minute_of_day",
-                    "_dow",
-                    "_date",
-                ]
-            )
-
-        df = df_all[df_all["praça_identificada"] == praca].copy()
+        signature = _file_signature(get_spot_master_path(praca))
+        df = _load_spot_master_cached(praca, *signature).copy()
 
         if df.empty:
             return pd.DataFrame(
@@ -139,12 +174,8 @@ class CsvRepository:
         """
         Retorna TVs Totais para uma praça usando CSV local.
         """
-        df_all = load_tvs_totais_masters()
-
-        if df_all is None or df_all.empty:
-            return pd.DataFrame(columns=["Data", "Praça", "Valor"])
-
-        df = df_all[df_all["Praça"] == praca].copy()
+        signature = _file_signature(get_totais_master_path(praca))
+        df = _load_totais_master_cached(praca, *signature).copy()
 
         if df.empty:
             return pd.DataFrame(columns=["Data", "Praça", "Valor"])

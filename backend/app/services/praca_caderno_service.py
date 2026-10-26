@@ -703,7 +703,17 @@ def _load_spot_caderno_period(
         return out
 
     effective_min_start = int(filters.min_start)
-    effective_min_end = int(filters.min_end)
+    # min_end identifica o início do último bloco Ibope selecionado.
+    # Carregamos o bloco inteiro no Spot para que, por exemplo, 08:30
+    # represente corretamente a faixa 08:30–08:44 na comparação.
+    effective_min_end = min(
+        CADERNO_MAX_MINUTE,
+        (
+            int(filters.min_end) // INSTAR_INTERVAL_MINUTES
+        ) * INSTAR_INTERVAL_MINUTES
+        + INSTAR_INTERVAL_MINUTES
+        - 1,
+    )
 
     # Quando o período inclui a correção manual de Ribeirão e o recorte de
     # horário toca a faixa corrigida, mantemos também os dois blocos-âncora

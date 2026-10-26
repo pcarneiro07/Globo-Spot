@@ -222,6 +222,21 @@ function smoothPath(
 
   const flushSegment = () => {
     if (currentSegment.length > 0) {
+      // Cada valor representa todo o bloco de 15 minutos. O ponto fica
+      // ancorado no início do bloco e o último valor é prolongado até o
+      // limite exclusivo do bloco, evitando a aparência de curva cortada.
+      const lastPoint = currentSegment[currentSegment.length - 1];
+      const segmentEnd = lastPoint.endMin + 1;
+
+      if (segmentEnd > lastPoint.startMin) {
+        currentSegment.push({
+          ...lastPoint,
+          x: xScale(segmentEnd),
+          startMin: segmentEnd,
+          endMin: segmentEnd
+        });
+      }
+
       segments.push(currentSegment);
       currentSegment = [];
     }
@@ -242,10 +257,8 @@ function smoothPath(
       flushSegment();
     }
 
-    const middleMinute = (point.start_min + point.end_min + 1) / 2;
-
     currentSegment.push({
-      x: xScale(middleMinute),
+      x: xScale(point.start_min),
       y: yScale(value),
       startMin: point.start_min,
       endMin: point.end_min
@@ -474,11 +487,13 @@ function ComparisonChart({ response, mode }: ComparisonChartProps) {
 
   const yTicks = Array.from({ length: 6 }, (_, index) => index / 5);
   const firstHourTick = Math.ceil(minMinute / 60) * 60;
-  const xTicks: number[] = [];
+  const xTickSet = new Set<number>([minMinute, maxMinute]);
 
   for (let minute = firstHourTick; minute <= maxMinute; minute += 60) {
-    xTicks.push(minute);
+    xTickSet.add(minute);
   }
+
+  const xTicks = Array.from(xTickSet).sort((left, right) => left - right);
 
   function handleMouseMove(event: ReactMouseEvent<SVGSVGElement>) {
     if (!points.length) {
@@ -496,7 +511,7 @@ function ComparisonChart({ response, mode }: ComparisonChartProps) {
       minMinute + ((boundedX - padding.left) / plotWidth) * minuteSpan;
 
     const exact = points.find(
-      (point) => minute >= point.start_min && minute <= point.end_min + 1
+      (point) => minute >= point.start_min && minute < point.end_min + 1
     );
 
     const nearest =
@@ -1069,7 +1084,7 @@ export default function PracaCadernoPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-globospot-muted">Início do eixo</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-globospot-muted">Primeiro bloco</span>
             <select
               className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm outline-none transition focus:border-globospot-blue focus:ring-2 focus:ring-globospot-blue/20 disabled:cursor-not-allowed"
               value={filters.min_start}
@@ -1084,7 +1099,7 @@ export default function PracaCadernoPage() {
           </label>
 
           <label className="space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wide text-globospot-muted">Fim do eixo</span>
+            <span className="text-xs font-bold uppercase tracking-wide text-globospot-muted">Último bloco</span>
             <select
               className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm outline-none transition focus:border-globospot-blue focus:ring-2 focus:ring-globospot-blue/20 disabled:cursor-not-allowed"
               value={filters.min_end}

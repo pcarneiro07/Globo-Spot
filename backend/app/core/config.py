@@ -121,6 +121,12 @@ class Settings(BaseSettings):
     # A validação final será feita no service de importação.
     MAX_UPLOAD_MB: int = Field(default=500, validation_alias="GLOBOSPOT_MAX_UPLOAD_MB")
 
+    # Tempo maximo de vida entre o preview e o commit de uma importacao.
+    IMPORT_UPLOAD_TTL_MINUTES: int = Field(
+        default=60,
+        validation_alias="GLOBOSPOT_IMPORT_UPLOAD_TTL_MINUTES",
+    )
+
     # Controle futuro para escrita segura.
     # Mantemos True por padrão para proteger os mestres legados.
     ENABLE_BACKUP_BEFORE_WRITE: bool = Field(
@@ -139,7 +145,9 @@ class Settings(BaseSettings):
         value = value.strip().lower()
 
         if value not in {"csv", "synapse"}:
-            return "csv"
+            raise ValueError(
+                "GLOBOSPOT_DATA_BACKEND invalido. Use exatamente 'csv' ou 'synapse'."
+            )
 
         return value
 

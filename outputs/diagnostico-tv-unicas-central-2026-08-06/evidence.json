@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-08-18T18:30:00-03:00",
+  "question": "Por que os valores de TVs unicas ficaram inconstantes em 06/08/2026 entre aproximadamente 11:45 e 13:00?",
+  "scope": {
+    "date": "2026-08-06",
+    "window_start": "11:45",
+    "window_end": "13:00",
+    "minutes": 76,
+    "metric": "qt_unique_devices_spot_por_emissora"
+  },
+  "conclusion": "A rotina de commit concatena o mestre antigo ao upload, ordena somente por dt com uma ordenacao nao estavel e depois remove duplicados mantendo o ultimo. Para timestamps iguais, isso escolheu de forma intercalada valores antigos e novos. A mesma rotina reproduziu o mestre atual sem nenhuma divergencia.",
+  "source_upload": {
+    "file": "globospot_agregado_corrigido (5).csv",
+    "sha256": "5f89c7bd19f913009a7491cd6c5b150f73f0f6d5394e436aa7bcd6a8e658d387",
+    "rows": 184320,
+    "valid_rows": 184320,
+    "rejected_rows": 0
+  },
+  "import": {
+    "operation_id": "62c291639d3c",
+    "timestamp_utc": "2026-08-18T18:01:10Z",
+    "source_file": "globospot_agregado_corrigido (5).csv",
+    "replaced_rows": 184320,
+    "internal_duplicated_rows": 0
+  },
+  "praca_steps": [
+    {"ordem": 1, "praca": "Campinas", "maior_variacao_1_min": 720, "minutos_alterados_vs_backup": 0},
+    {"ordem": 2, "praca": "Central", "maior_variacao_1_min": 4405, "minutos_alterados_vs_backup": 45},
+    {"ordem": 3, "praca": "Ribeirao", "maior_variacao_1_min": 513, "minutos_alterados_vs_backup": 0},
+    {"ordem": 4, "praca": "Sul de Minas", "maior_variacao_1_min": 217, "minutos_alterados_vs_backup": 0}
+  ],
+  "central_state": [
+    {"estado": "CSV enviado", "media": 7932.71, "maior_variacao_1_min": 1129, "minutos_do_csv_novo": 76, "minutos_do_mestre_antigo": 0},
+    {"estado": "Mestre anterior", "media": 11331.63, "maior_variacao_1_min": 1095, "minutos_do_csv_novo": 4, "minutos_do_mestre_antigo": 76},
+    {"estado": "Mestre atual misturado", "media": 9252.50, "maior_variacao_1_min": 4405, "minutos_do_csv_novo": 49, "minutos_do_mestre_antigo": 31}
+  ],
+  "selection_counts": {
+    "minutes_total": 76,
+    "minutes_where_new_and_old_differ": 72,
+    "new_value_selected_among_differences": 45,
+    "old_value_selected_among_differences": 27,
+    "minutes_where_new_and_old_are_equal": 4
+  },
+  "examples": [
+    {"hora": "11:51", "csv_enviado": 7049, "mestre_anterior": 9288, "mestre_atual": 9288, "valor_escolhido": "antigo"},
+    {"hora": "11:52", "csv_enviado": 7166, "mestre_anterior": 9396, "mestre_atual": 7166, "valor_escolhido": "novo"},
+    {"hora": "12:08", "csv_enviado": 7254, "mestre_anterior": 10921, "mestre_atual": 7254, "valor_escolhido": "novo"},
+    {"hora": "12:09", "csv_enviado": 7260, "mestre_anterior": 11014, "mestre_atual": 11014, "valor_escolhido": "antigo"},
+    {"hora": "12:35", "csv_enviado": 7854, "mestre_anterior": 12189, "mestre_atual": 12189, "valor_escolhido": "antigo"},
+    {"hora": "12:36", "csv_enviado": 7922, "mestre_anterior": 12277, "mestre_atual": 7922, "valor_escolhido": "novo"},
+    {"hora": "12:38", "csv_enviado": 8002, "mestre_anterior": 12353, "mestre_atual": 12353, "valor_escolhido": "antigo"},
+    {"hora": "12:39", "csv_enviado": 8009, "mestre_anterior": 12386, "mestre_atual": 8009, "valor_escolhido": "novo"}
+  ],
+  "validation": {
+    "api_vs_current_master_mismatches_all_pracas_in_window": 0,
+    "reproduction_vs_current_master_mismatches_per_praca": 0,
+    "rows_compared_per_praca_in_reproduction": 1377721,
+    "corrected_dedup_vs_upload_mismatches_central_window": 0,
+    "affected_segment_full_day": "11:49-13:01",
+    "affected_minutes_full_day": 73
+  },
+  "report_notes": {
+    "audience": "product stakeholders",
+    "required_structure_mapping": {
+      "title": "Por que TVs unicas oscilaram em 6 de agosto",
+      "executive_summary": "Executive Summary",
+      "key_findings": ["A inconsistencia esta em Central", "A deduplicacao misturou duas curvas", "O restante da leitura foi descartado como causa"],
+      "recommended_next_steps": "Correcao recomendada",
+      "further_questions": "Decisao pendente",
+      "caveats": "Premissas e ressalvas"
+    },
+    "chart_map": [
+      {
+        "section": "A inconsistencia esta em Central",
+        "question": "Qual praca apresentou a maior mudanca de um minuto para o seguinte?",
+        "family": "Comparison & Ranking",
+        "type": "bar",
+        "fields": ["praca", "maior_variacao_1_min"],
+        "claim": "Central e a unica praca com salto de 4.405 TVs no recorte",
+        "palette_policy": "single-root preferred"
+      }
+    ]
+  }
+}

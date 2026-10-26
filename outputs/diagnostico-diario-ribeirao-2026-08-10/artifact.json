@@ -1,0 +1,161 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Por que o Diario de Ribeirao ficou vazio",
+    "generatedAt": "2026-08-18T14:15:40.4612540-03:00",
+    "blocks": [
+      {
+        "id": "report_title",
+        "type": "markdown",
+        "body": "# Por que o Diario de Ribeirao ficou vazio"
+      },
+      {
+        "id": "executive_summary",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## Executive Summary\n\n- **A causa e cache antigo da grade, nao falta de audiencia.** A API em execucao ainda enxerga a grade de Ribeirao somente ate 21/06/2026.\n- **Os arquivos corretos ja estao no disco.** Uma leitura em processo novo encontra grades ate 17/08/2026 e devolve 16 programas e 4 graficos para o mesmo recorte.\n- **O comparativo solicitado tem cobertura completa.** O dia 10/08 e as quatro segundas de comparacao possuem 1.200 minutos de audiencia cada."
+      },
+      {
+        "id": "finding_cache",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## O backend parou no retrato de 21 de junho\n\nO processo atualmente atendendo a tela retorna sucesso, quatro faixas horarias, mas zero programas e zero graficos. No mesmo processo, o status informa apenas 3.718 linhas e 166 dias de grade para Ribeirao, com ultima data em 21/06.\n\nUma execucao nova, lendo exatamente a mesma pasta, encontra 4.756 linhas e 213 dias, com ultima data em 17/08. A diferenca explica integralmente o vazio: para o processo antigo, 10/08 e as quatro segundas comparativas ainda nao existem na grade."
+      },
+      {
+        "id": "program_count_chart_block",
+        "type": "chart",
+        "chartId": "program_count_chart"
+      },
+      {
+        "id": "status_table_block",
+        "type": "table",
+        "tableId": "grade_status_table"
+      },
+      {
+        "id": "finding_why",
+        "type": "markdown",
+        "body": "## O cache nao acompanha novos XLSX\n\nA funcao que carrega todos os arquivos de grade usa um cache unico em memoria. Como a chave nao inclui quantidade, tamanho ou data de modificacao dos XLSX, copiar novas grades para a pasta nao invalida o resultado ja carregado. O sistema so volta a enxergar os arquivos quando o cache e limpo explicitamente ou quando o backend reinicia."
+      },
+      {
+        "id": "recommendations",
+        "type": "markdown",
+        "body": "## Proximos passos recomendados\n\n1. Reiniciar o backend agora para recarregar as grades e restabelecer o Diario.\n2. Alterar o cache para usar uma assinatura da pasta de grades, como ja acontece com os CSVs de audiencia.\n3. Fazer o status sinalizar defasagem absoluta da grade; hoje ele chama de atualizado um conjunto parado em 21/06 porque as quatro pracas estao igualmente atrasadas.\n4. Adicionar um teste que inclua um novo XLSX depois da primeira leitura e confirme que ele aparece sem reinicio manual."
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## Questao em aberto\n\nO diagnostico explica o vazio observado. Resta decidir se a atualizacao das grades continuara sendo feita por copia direta de arquivos; se sim, a invalidacao automatica do cache e necessaria para evitar recorrencia."
+      },
+      {
+        "id": "caveats",
+        "type": "markdown",
+        "body": "## Premissas e ressalvas\n\nO recorte reproduzido usa Ribeirao, referencia em 10/08/2026, comparacao entre 13/07/2026 e 03/08/2026, somente segundas-feiras e janela operacional de 04:00 a 23:59. O relatorio diagnostica o motivo do resultado vazio; nao altera arquivos nem reinicia o servico."
+      }
+    ],
+    "charts": [
+      {
+        "id": "program_count_chart",
+        "title": "Programas encontrados no recorte",
+        "description": "Mesmo pedido executado no backend atual e em uma leitura nova dos arquivos.",
+        "type": "bar",
+        "dataset": "grade_status",
+        "sourceId": "diagnostic_evidence",
+        "encodings": {
+          "x": {"field": "leitura", "type": "nominal"},
+          "y": {"field": "programas_recorte", "type": "quantitative"}
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "grade_status_table",
+        "title": "Grade de Ribeirao vista por cada processo",
+        "description": "Comparacao entre a API em execucao e uma leitura nova dos mesmos arquivos.",
+        "dataset": "grade_status",
+        "sourceId": "diagnostic_evidence",
+        "columns": [
+          {"field": "leitura", "label": "Leitura"},
+          {"field": "ultima_grade", "label": "Ultima grade"},
+          {"field": "linhas_grade", "label": "Linhas"},
+          {"field": "dias_distintos", "label": "Dias"},
+          {"field": "programas_recorte", "label": "Programas no recorte"},
+          {"field": "graficos_recorte", "label": "Graficos no recorte"}
+        ],
+        "defaultSort": {"field": "leitura", "direction": "asc"}
+      }
+    ],
+    "sources": [
+      {
+        "id": "diagnostic_evidence",
+        "label": "Reproducao do Diario e status da grade",
+        "path": "outputs/diagnostico-diario-ribeirao-2026-08-10/evidence.json",
+        "query": {
+          "engine": "sqlite",
+          "language": "sql",
+          "description": "Materializa a comparacao revisada entre o cache da API e uma nova leitura do disco para a tabela e o grafico do relatorio.",
+          "sql": "WITH grade_status AS (\n  SELECT 1 AS ordem, 'API em execucao (cache)' AS leitura, '21/06/2026' AS ultima_grade, 3718 AS linhas_grade, 166 AS dias_distintos, 0 AS programas_recorte, 0 AS graficos_recorte\n  UNION ALL\n  SELECT 2, 'Processo novo (disco)', '17/08/2026', 4756, 213, 16, 4\n)\nSELECT ordem, leitura, ultima_grade, linhas_grade, dias_distintos, programas_recorte, graficos_recorte\nFROM grade_status\nORDER BY ordem;",
+          "filters": [
+            "praca = Eptv Ribeirao",
+            "referencia = 10/08/2026",
+            "comparativo = segundas-feiras de 13/07/2026 a 03/08/2026"
+          ],
+          "metric_definitions": [
+            "programas_recorte: quantidade de linhas de programa devolvidas pelo endpoint de Diario para o pedido reproduzido"
+          ],
+          "executed_at": "2026-08-18T14:15:40.4612540-03:00"
+        }
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-18T14:15:40.4612540-03:00",
+    "status": "ready",
+    "datasets": {
+      "grade_status": [
+        {
+          "ordem": 1,
+          "leitura": "API em execucao (cache)",
+          "ultima_grade": "21/06/2026",
+          "linhas_grade": 3718,
+          "dias_distintos": 166,
+          "programas_recorte": 0,
+          "graficos_recorte": 0
+        },
+        {
+          "ordem": 2,
+          "leitura": "Processo novo (disco)",
+          "ultima_grade": "17/08/2026",
+          "linhas_grade": 4756,
+          "dias_distintos": 213,
+          "programas_recorte": 16,
+          "graficos_recorte": 4
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "diagnostic_evidence",
+      "label": "Reproducao do Diario e status da grade",
+      "path": "outputs/diagnostico-diario-ribeirao-2026-08-10/evidence.json",
+      "query": {
+        "engine": "sqlite",
+        "language": "sql",
+        "description": "Materializa a comparacao revisada entre o cache da API e uma nova leitura do disco para a tabela e o grafico do relatorio.",
+        "sql": "WITH grade_status AS (\n  SELECT 1 AS ordem, 'API em execucao (cache)' AS leitura, '21/06/2026' AS ultima_grade, 3718 AS linhas_grade, 166 AS dias_distintos, 0 AS programas_recorte, 0 AS graficos_recorte\n  UNION ALL\n  SELECT 2, 'Processo novo (disco)', '17/08/2026', 4756, 213, 16, 4\n)\nSELECT ordem, leitura, ultima_grade, linhas_grade, dias_distintos, programas_recorte, graficos_recorte\nFROM grade_status\nORDER BY ordem;",
+        "filters": [
+          "praca = Eptv Ribeirao",
+          "referencia = 10/08/2026",
+          "comparativo = segundas-feiras de 13/07/2026 a 03/08/2026"
+        ],
+        "metric_definitions": [
+          "programas_recorte: quantidade de linhas de programa devolvidas pelo endpoint de Diario para o pedido reproduzido"
+        ],
+        "executed_at": "2026-08-18T14:15:40.4612540-03:00"
+      }
+    }
+  ]
+}

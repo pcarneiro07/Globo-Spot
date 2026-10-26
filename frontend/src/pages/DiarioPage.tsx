@@ -737,7 +737,7 @@ export default function DiarioPage() {
           </h1>
 
           <p className="mt-2 max-w-3xl text-sm text-globospot-muted">
-            Tabela completa da programação e curvas automáticas dos principais programas,
+            Tabela completa da programação e curvas automáticas dos programas presentes na grade,
             com 15 minutos antes e 15 minutos depois de cada faixa.
           </p>
         </div>
@@ -833,10 +833,7 @@ export default function DiarioPage() {
               </div>
 
               <div className="text-xs text-globospot-muted">
-                {praca ===
-                "Eptv Sul De Minas"
-                  ? "Sul de Minas: Bom Dia Cidade, EPTV1 e EPTV2"
-                  : "Bom Dia Cidade, EPTV1, Globo Esporte e EPTV2"}
+                {programCharts.length} gráfico{programCharts.length === 1 ? "" : "s"} definido{programCharts.length === 1 ? "" : "s"} pela grade da referência
               </div>
             </div>
 
@@ -866,8 +863,8 @@ export default function DiarioPage() {
               </div>
             ) : (
               <div className="glass-panel rounded-3xl p-6 text-sm text-globospot-muted">
-                Nenhum dos programas principais foi encontrado na grade do período
-                de referência.
+                Nenhum programa candidato foi encontrado na grade do período de
+                referência.
               </div>
             )}
           </section>

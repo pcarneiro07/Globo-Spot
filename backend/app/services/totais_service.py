@@ -106,28 +106,17 @@ def _prepare_totais_praca(praca: str) -> Optional[pd.DataFrame]:
     Carrega TVs Totais da fonte ativa.
 
     CSV:
-    - usa fallback local via CsvRepository.
+    - usa o CsvRepository selecionado pela factory.
 
     Synapse:
     - consulta apenas a praça pedida.
     """
     repo = get_repository()
 
-    try:
-        df = repo.get_tvs_totais_praca(praca=praca)
-    except AttributeError:
-        # Compatibilidade caso o CsvRepository ainda não tenha o método.
-        from app.services.masters_service import load_tvs_totais_masters
-
-        df_all = load_tvs_totais_masters()
-
-        if df_all is None or df_all.empty:
-            return None
-
-        df = df_all[df_all["Praça"] == praca].copy()
-
-    except Exception:
-        return None
+    # Ambos os repositórios devem cumprir o mesmo contrato. Se o método
+    # estiver ausente ou a consulta falhar, o erro sobe até o endpoint; não
+    # trocamos de fonte silenciosamente.
+    df = repo.get_tvs_totais_praca(praca=praca)
 
     if df is None or df.empty:
         return None

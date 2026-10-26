@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactECharts from "echarts-for-react";
 import { CalendarRange, Clock3 } from "lucide-react";
 
@@ -24,6 +24,43 @@ const ORANGE_COMP = "#FF7A00";
 const AXIS_TEXT = "#374151";
 const AXIS_LINE = "#9CA3AF";
 const GRID_LINE = "#E5E7EB";
+
+function shouldShowPointLabel(
+  index: number,
+  total: number,
+  aggregation: FaixasHorariasAggregation
+): boolean {
+  if (aggregation === "diario") return false;
+  if (aggregation === "semanal") return true;
+  if (aggregation !== "mensal") return false;
+
+  if (total <= 8) return true;
+
+  if (total <= 16) {
+    return index % 2 === 0 || index === total - 1;
+  }
+
+  const step = Math.ceil(total / 8);
+  return index === 0 || index === total - 1 || index % step === 0;
+}
+
+function formatChartLabel(value: unknown): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "";
+
+  return value.toLocaleString("pt-BR", {
+    maximumFractionDigits: 0
+  });
+}
+
+function aggregatedAxisLabel(
+  aggregation: FaixasHorariasAggregation,
+  index: number,
+  fallback: string
+): string {
+  if (aggregation === "semanal") return `Sem. ${index + 1}`;
+  if (aggregation === "mensal") return `Mês ${index + 1}`;
+  return fallback;
+}
 
 const AGGREGATIONS: Array<{
   value: FaixasHorariasAggregation;
@@ -80,11 +117,20 @@ export default function FaixasHorariasPage() {
   const [data, setData] = useState<FaixasHorariasResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestRequestId = useRef(0);
 
   async function load(nextAggregation = aggregation) {
-    if (filters.dow_idx.length === 0) {
+    const requestId = ++latestRequestId.current;
+    const requestPraca = praca;
+    const requestFilters = {
+      ...filters,
+      dow_idx: [...filters.dow_idx]
+    };
+
+    if (requestFilters.dow_idx.length === 0) {
       setData(null);
       setError("Selecione pelo menos um dia da semana.");
+      setLoading(false);
       return;
     }
 
@@ -93,10 +139,12 @@ export default function FaixasHorariasPage() {
       setError(null);
 
       const response = await getFaixasHorariasEvolucao(
-        praca,
-        filters,
+        requestPraca,
+        requestFilters,
         nextAggregation
       );
+
+      if (requestId !== latestRequestId.current) return;
 
       setData(response);
 
@@ -104,6 +152,8 @@ export default function FaixasHorariasPage() {
         setError(response.message || "Sem dados para os filtros selecionados.");
       }
     } catch (caught) {
+      if (requestId !== latestRequestId.current) return;
+
       setData(null);
       setError(
         caught instanceof Error
@@ -111,7 +161,9 @@ export default function FaixasHorariasPage() {
           : "Erro ao carregar Faixas Horárias."
       );
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestId.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -135,6 +187,8 @@ export default function FaixasHorariasPage() {
 
   const chartOption = useMemo(() => {
     const series = data?.series ?? [];
+    const showPointLabels =
+      aggregation === "semanal" || aggregation === "mensal";
 
     return {
       backgroundColor: "#FFFFFF",
@@ -158,16 +212,20 @@ export default function FaixasHorariasPage() {
         left: 32,
         right: 28,
         top: 60,
-        bottom: series.length > 18 ? 72 : 42,
+        bottom: showPointLabels && series.length > 8 ? 58 : 42,
         containLabel: true
       },
       xAxis: {
         type: "category",
         boundaryGap: false,
-        data: series.map((point) => point.label),
+        data: series.map((point, index) =>
+          aggregatedAxisLabel(aggregation, index, point.label)
+        ),
         axisLabel: {
           color: AXIS_TEXT,
-          interval: series.length > 24 ? 2 : series.length > 12 ? 1 : 0
+          interval: "auto",
+          rotate: series.length > 8 ? 30 : 0,
+          hideOverlap: true
         },
         axisLine: { lineStyle: { color: AXIS_LINE } },
         axisTick: { lineStyle: { color: AXIS_LINE } }
@@ -175,8 +233,8 @@ export default function FaixasHorariasPage() {
       yAxis: {
         type: "value",
         name: "TVs Únicas",
+        min: 0,
         nameTextStyle: { color: AXIS_TEXT, padding: [0, 0, 6, 0] },
-        scale: true,
         axisLabel: {
           color: AXIS_TEXT,
           formatter: (value: number) => formatNumber(value)
@@ -184,24 +242,6 @@ export default function FaixasHorariasPage() {
         axisLine: { lineStyle: { color: AXIS_LINE } },
         splitLine: { lineStyle: { color: GRID_LINE } }
       },
-      dataZoom:
-        series.length > 18
-          ? [
-              {
-                type: "inside",
-                start: 0,
-                end: Math.min(100, (18 / series.length) * 100)
-              },
-              {
-                type: "slider",
-                height: 18,
-                bottom: 12,
-                borderColor: "#D1D5DB",
-                fillerColor: "rgba(47, 128, 237, 0.18)",
-                handleStyle: { color: BLUE_REF }
-              }
-            ]
-          : [],
       series: [
         {
           name: "Referência",
@@ -214,6 +254,31 @@ export default function FaixasHorariasPage() {
           data: series.map((point) => point.ref_value),
           lineStyle: { width: 4, color: BLUE_REF, type: "solid" },
           itemStyle: { color: BLUE_REF },
+          label: {
+            show: showPointLabels,
+            position: "top",
+            distance: 7,
+            color: BLUE_REF,
+            fontSize: 10,
+            fontWeight: 600,
+            textBorderColor: "#FFFFFF",
+            textBorderWidth: 3,
+            formatter: (params: { dataIndex: number; value: unknown }) => {
+              if (
+                !shouldShowPointLabel(
+                  params.dataIndex,
+                  series.length,
+                  aggregation
+                )
+              ) {
+                return "";
+              }
+
+              return formatChartLabel(params.value);
+            }
+          },
+          labelLayout:
+            aggregation === "semanal" ? undefined : { hideOverlap: true },
           emphasis: { focus: "series" }
         },
         {
@@ -227,11 +292,12 @@ export default function FaixasHorariasPage() {
           data: series.map((point) => point.comp_value),
           lineStyle: { width: 4, color: ORANGE_COMP, type: "dashed" },
           itemStyle: { color: ORANGE_COMP },
+          label: { show: false },
           emphasis: { focus: "series" }
         }
       ]
     };
-  }, [data]);
+  }, [aggregation, data]);
 
   const displayedFilters = data?.filters ?? filters;
   const timeRange = `${minuteToHHMM(displayedFilters.min_start)}–${minuteToHHMM(
@@ -332,10 +398,10 @@ export default function FaixasHorariasPage() {
             }
           >
             {hasValues ? (
-              <div className="overflow-hidden rounded-2xl bg-white p-3">
+              <div className="w-full min-w-0 overflow-hidden rounded-2xl bg-white p-3">
                 <ReactECharts
                   option={chartOption}
-                  style={{ height: 440 }}
+                  style={{ width: "100%", height: 440 }}
                   opts={{ renderer: "svg" }}
                   notMerge
                   lazyUpdate

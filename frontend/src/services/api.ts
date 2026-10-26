@@ -9,6 +9,7 @@ import type {
   FaixasHorariasAggregation,
   FaixasHorariasResponse,
   HealthResponse,
+  ImportCommitResponse,
   ImportPreviewResponse,
   MastersStatusResponse,
   PracasResponse,
@@ -30,6 +31,14 @@ export const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 180000
 });
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+  }
+  return error instanceof Error ? error.message : fallback;
+}
 
 export const DEFAULT_FILTERS: UnicasFilters = {
   ref_start: "2026-04-06",
@@ -196,6 +205,20 @@ export async function checkDuplicates(
     form
   );
 
+  return data;
+}
+
+export async function commitImport(
+  kind: "spot" | "totais",
+  uploadToken: string,
+  allowReplace: boolean
+): Promise<ImportCommitResponse> {
+  const form = new FormData();
+  form.append("kind", kind);
+  form.append("upload_token", uploadToken);
+  form.append("allow_replace", String(allowReplace));
+
+  const { data } = await api.post<ImportCommitResponse>("/api/importacao/commit", form);
   return data;
 }
 

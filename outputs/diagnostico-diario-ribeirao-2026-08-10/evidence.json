@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-08-18T14:15:40.4612540-03:00",
+  "question": "Por que o Diario de Ribeirao fica vazio para 10/08/2026 comparado com as segundas-feiras de 13/07/2026 a 03/08/2026?",
+  "request": {
+    "praca": "Eptv Ribeirao",
+    "ref_start": "2026-08-10",
+    "ref_end": "2026-08-10",
+    "comp_start": "2026-07-13",
+    "comp_end": "2026-08-03",
+    "dow_idx": [0],
+    "operational_window": "04:00-23:59"
+  },
+  "live_backend": {
+    "endpoint": "POST /api/diario",
+    "success": true,
+    "programas": 0,
+    "faixas_horarias": 4,
+    "program_charts": 0,
+    "grade_ribeirao": {
+      "rows": 3718,
+      "distinct_days": 166,
+      "first_available": "2026-01-02",
+      "last_available": "2026-06-21"
+    }
+  },
+  "fresh_process_same_files": {
+    "success": true,
+    "programas": 16,
+    "faixas_horarias": 4,
+    "program_charts": 4,
+    "grade_ribeirao": {
+      "rows": 4756,
+      "distinct_days": 213,
+      "first_available": "2026-01-02",
+      "last_available": "2026-08-17"
+    },
+    "audience_rows": {
+      "2026-08-10": 1200,
+      "2026-07-13": 1200,
+      "2026-07-20": 1200,
+      "2026-07-27": 1200,
+      "2026-08-03": 1200
+    },
+    "reference_grade_rows": 19,
+    "comparison_grade_rows": 75,
+    "target_program_occurrences": {
+      "Bom Dia Cidade": {"reference": 1, "comparison": 4},
+      "EPTV1": {"reference": 1, "comparison": 4},
+      "Globo Esporte": {"reference": 1, "comparison": 4},
+      "EPTV2": {"reference": 1, "comparison": 4}
+    }
+  },
+  "root_cause": {
+    "classification": "stale in-memory grade cache",
+    "evidence": "The running API sees grades only through 2026-06-21, while a fresh process reading the same directory sees grades through 2026-08-17 and returns the expected Diario output.",
+    "implementation": "load_all_grades_raw is decorated with lru_cache(maxsize=1) and has no directory or file signature in its cache key. XLSX files copied into backend/data/grades after the first load are invisible until clear_grades_cache is called or the backend process restarts."
+  }
+}

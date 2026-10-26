@@ -1,0 +1,263 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Por que TVs unicas oscilaram em 6 de agosto",
+    "generatedAt": "2026-08-18T18:30:00-03:00",
+    "blocks": [
+      {
+        "id": "report_title",
+        "type": "markdown",
+        "body": "# Por que TVs unicas oscilaram em 6 de agosto"
+      },
+      {
+        "id": "executive_summary",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## Executive Summary\n\n- **A oscilacao foi criada na importacao, nao na leitura do Diario.** Em Eptv Central, o mestre final alternou entre o valor do CSV novo e o valor que ja existia para o mesmo minuto.\n- **A causa e a ordem das operacoes de deduplicacao.** O commit ordena registros antigos e novos apenas pelo horario e depois mantem o ultimo; como a ordenacao nao e estavel para horarios iguais, 45 valores novos e 27 antigos foram escolhidos de forma intercalada.\n- **O arquivo enviado esta integro.** O hash coincide com o log da importacao, as 184.320 linhas foram aceitas e a API devolve exatamente o mestre fisico atual. A mesma rotina de merge reproduziu 1.377.721 linhas por praca sem nenhuma divergencia."
+      },
+      {
+        "id": "scope_definition",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## O recorte e a metrica\n\nA verificacao usa TVs unicas por minuto em 06/08/2026, das 11:45 as 13:00, totalizando 76 minutos por praca. A comparacao confronta o CSV enviado, o backup criado antes da importacao, o mestre atual e a resposta da API."
+      },
+      {
+        "id": "finding_scope",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## A inconsistencia esta em Central\n\nCampinas, Ribeirao e Sul de Minas permaneceram iguais ao backup nesse intervalo. Central foi a unica praca alterada e chegou a variar 4.405 TVs de um minuto para o seguinte, contra no maximo 720 nas demais pracas. Isso explica o aspecto serrilhado observado na tela."
+      },
+      {
+        "id": "praca_steps_chart_block",
+        "type": "chart",
+        "chartId": "praca_steps_chart"
+      },
+      {
+        "id": "finding_mechanism",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## A deduplicacao misturou duas curvas\n\nNo intervalo analisado, o CSV novo e o mestre anterior diferiam em 72 minutos. O resultado manteve o CSV novo em 45 desses minutos e preservou o valor antigo em outros 27. Como as duas curvas estavam separadas por cerca de 2 mil a 4,5 mil TVs, cada troca entre elas virou um salto artificial.\n\nA rotina foi reproduzida isoladamente com o backup e o upload: o resultado coincidiu com todas as 1.377.721 linhas do mestre atual em cada praca. Ao inverter a ordem para remover duplicados antes de ordenar, Central passou a coincidir integralmente com o CSV enviado."
+      },
+      {
+        "id": "central_state_table_block",
+        "type": "table",
+        "tableId": "central_state_table"
+      },
+      {
+        "id": "finding_examples",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## As trocas aparecem minuto a minuto\n\nOs exemplos abaixo mostram o mestre escolhendo ora a curva antiga, ora a nova em minutos consecutivos. A mudanca de 12:35 para 12:36, por exemplo, nao existe em nenhum dos dois CSVs isoladamente; ela surge apenas depois que os estados sao misturados."
+      },
+      {
+        "id": "examples_table_block",
+        "type": "table",
+        "tableId": "examples_table"
+      },
+      {
+        "id": "finding_rejected",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## O restante da leitura foi descartado como causa\n\nO parser nao interpola nem suaviza valores: ele apenas normaliza data, praca e numero. Todas as linhas do upload foram validas, sem duplicados internos ou rejeicoes. A API coincidiu minuto a minuto com o mestre atual nas quatro pracas, portanto nem a agregacao do Diario nem o grafico do navegador geraram os valores incorretos."
+      },
+      {
+        "id": "recommendations",
+        "type": "markdown",
+        "body": "## Correcao recomendada\n\n1. Trocar a sequencia do commit para remover duplicados mantendo o upload por ultimo e somente depois ordenar por data.\n2. Reprocessar o arquivo `globospot_agregado_corrigido (5).csv` depois da correcao, ou reconstruir os mestres a partir do backup automatico e do upload.\n3. Adicionar um teste em que mestre e upload tenham a mesma chave e valores diferentes, exigindo que 100% dos valores novos prevalecam.\n4. Ampliar a verificacao pos-gravacao para comparar os valores escritos com os valores do upload, nao apenas duplicidade e negatividade."
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## Decisao pendente\n\nA investigacao nao alterou arquivos. O proximo passo depende de autorizacao para implementar a correcao e reimportar o CSV, preservando o backup atual para rollback."
+      },
+      {
+        "id": "caveats",
+        "type": "markdown",
+        "sourceId": "comparison_evidence",
+        "body": "## Premissas e ressalvas\n\nA anomalia que corresponde a descricao foi localizada em Eptv Central, entre 11:49 e 13:01; Ribeirao nao apresentou essa mistura no mesmo recorte. A analise usa o arquivo fisico salvo em Downloads, o hash registrado no log e o backup automatico da operacao 62c291639d3c."
+      }
+    ],
+    "charts": [
+      {
+        "id": "praca_steps_chart",
+        "title": "Maior variacao de TVs unicas em um minuto",
+        "subtitle": "06/08/2026, das 11:45 as 13:00; valores absolutos por praca",
+        "type": "bar",
+        "dataset": "praca_steps",
+        "sourceId": "chart_summary",
+        "encodings": {
+          "x": {"field": "praca", "type": "nominal"},
+          "y": {"field": "maior_variacao_1_min", "type": "quantitative", "label": "TVs unicas"}
+        },
+        "palette": {"kind": "categorical", "name": "blue"},
+        "settings": {"orientation": "vertical", "showValues": true, "sort": "none"},
+        "labels": {"values": "all"},
+        "layout": "full"
+      }
+    ],
+    "tables": [
+      {
+        "id": "central_state_table",
+        "title": "Estados comparados em Eptv Central",
+        "description": "Media e maior variacao minuto a minuto no recorte de 76 minutos.",
+        "dataset": "central_state",
+        "sourceId": "central_state_source",
+        "columns": [
+          {"field": "estado", "label": "Estado"},
+          {"field": "media", "label": "Media de TVs"},
+          {"field": "maior_variacao_1_min", "label": "Maior variacao em 1 min"}
+        ],
+        "defaultSort": {"field": "estado", "direction": "asc"}
+      },
+      {
+        "id": "examples_table",
+        "title": "Minutos em que o mestre alternou de origem",
+        "description": "Amostra auditavel de valores consecutivos entre 11:51 e 12:39.",
+        "dataset": "examples",
+        "sourceId": "examples_source",
+        "columns": [
+          {"field": "hora", "label": "Hora"},
+          {"field": "csv_enviado", "label": "CSV enviado"},
+          {"field": "mestre_anterior", "label": "Mestre anterior"},
+          {"field": "mestre_atual", "label": "Mestre atual"},
+          {"field": "valor_escolhido", "label": "Origem escolhida"}
+        ],
+        "defaultSort": {"field": "hora", "direction": "asc"}
+      }
+    ],
+    "sources": [
+      {
+        "id": "comparison_evidence",
+        "label": "Comparacao do upload, backup, mestre e API",
+        "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json"
+      },
+      {
+        "id": "chart_summary",
+        "label": "Resumo da variacao minuto a minuto por praca",
+        "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+        "query": {
+          "engine": "sqlite",
+          "language": "sql",
+          "description": "Materializa o resumo revisado da maior variacao absoluta de um minuto para o seguinte por praca.",
+          "sql": "WITH praca_steps AS (\n  SELECT 1 AS ordem, 'Campinas' AS praca, 720 AS maior_variacao_1_min, 0 AS minutos_alterados\n  UNION ALL SELECT 2, 'Central', 4405, 45\n  UNION ALL SELECT 3, 'Ribeirao', 513, 0\n  UNION ALL SELECT 4, 'Sul de Minas', 217, 0\n)\nSELECT ordem, praca, maior_variacao_1_min, minutos_alterados FROM praca_steps ORDER BY ordem;",
+          "filters": [
+            "data = 06/08/2026",
+            "horario entre 11:45 e 13:00",
+            "metrica = TVs unicas por minuto"
+          ],
+          "metric_definitions": [
+            "maior_variacao_1_min: maior diferenca absoluta entre dois minutos consecutivos da mesma praca no recorte"
+          ],
+          "executed_at": "2026-08-18T18:30:00-03:00"
+        }
+      },
+      {
+        "id": "central_state_source",
+        "label": "Comparacao dos tres estados de Eptv Central",
+        "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+        "query": {
+          "engine": "sqlite",
+          "language": "sql",
+          "description": "Materializa os indicadores revisados do CSV enviado, mestre anterior e mestre atual no recorte.",
+          "sql": "WITH central_state AS (\n  SELECT 1 AS ordem, 'CSV enviado' AS estado, 7932.71 AS media, 1129 AS maior_variacao_1_min\n  UNION ALL SELECT 2, 'Mestre anterior', 11331.63, 1095\n  UNION ALL SELECT 3, 'Mestre atual misturado', 9252.50, 4405\n)\nSELECT estado, media, maior_variacao_1_min FROM central_state ORDER BY ordem;",
+          "filters": ["praca = Eptv Central", "data = 06/08/2026", "horario entre 11:45 e 13:00"],
+          "metric_definitions": ["media: media aritmetica das 76 observacoes por minuto", "maior_variacao_1_min: maior diferenca absoluta entre minutos consecutivos"],
+          "executed_at": "2026-08-18T18:30:00-03:00"
+        }
+      },
+      {
+        "id": "examples_source",
+        "label": "Amostra auditavel de minutos alternados",
+        "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+        "query": {
+          "engine": "sqlite",
+          "language": "sql",
+          "description": "Materializa uma amostra revisada de minutos consecutivos em que o mestre escolheu valores antigos e novos.",
+          "sql": "WITH examples AS (\n  SELECT 1 AS ordem, '11:51' AS hora, 7049 AS csv_enviado, 9288 AS mestre_anterior, 9288 AS mestre_atual, 'antigo' AS valor_escolhido\n  UNION ALL SELECT 2, '11:52', 7166, 9396, 7166, 'novo'\n  UNION ALL SELECT 3, '12:08', 7254, 10921, 7254, 'novo'\n  UNION ALL SELECT 4, '12:09', 7260, 11014, 11014, 'antigo'\n  UNION ALL SELECT 5, '12:35', 7854, 12189, 12189, 'antigo'\n  UNION ALL SELECT 6, '12:36', 7922, 12277, 7922, 'novo'\n  UNION ALL SELECT 7, '12:38', 8002, 12353, 12353, 'antigo'\n  UNION ALL SELECT 8, '12:39', 8009, 12386, 8009, 'novo'\n)\nSELECT hora, csv_enviado, mestre_anterior, mestre_atual, valor_escolhido FROM examples ORDER BY ordem;",
+          "filters": ["praca = Eptv Central", "data = 06/08/2026", "amostra de trocas entre curvas"],
+          "metric_definitions": ["valor_escolhido: identifica se o mestre atual reteve o valor do CSV enviado ou do mestre anterior"],
+          "executed_at": "2026-08-18T18:30:00-03:00"
+        }
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-18T18:30:00-03:00",
+    "status": "ready",
+    "datasets": {
+      "praca_steps": [
+        {"ordem": 1, "praca": "Campinas", "maior_variacao_1_min": 720, "minutos_alterados": 0},
+        {"ordem": 2, "praca": "Central", "maior_variacao_1_min": 4405, "minutos_alterados": 45},
+        {"ordem": 3, "praca": "Ribeirao", "maior_variacao_1_min": 513, "minutos_alterados": 0},
+        {"ordem": 4, "praca": "Sul de Minas", "maior_variacao_1_min": 217, "minutos_alterados": 0}
+      ],
+      "central_state": [
+        {"estado": "CSV enviado", "media": 7932.71, "maior_variacao_1_min": 1129},
+        {"estado": "Mestre anterior", "media": 11331.63, "maior_variacao_1_min": 1095},
+        {"estado": "Mestre atual misturado", "media": 9252.50, "maior_variacao_1_min": 4405}
+      ],
+      "examples": [
+        {"hora": "11:51", "csv_enviado": 7049, "mestre_anterior": 9288, "mestre_atual": 9288, "valor_escolhido": "antigo"},
+        {"hora": "11:52", "csv_enviado": 7166, "mestre_anterior": 9396, "mestre_atual": 7166, "valor_escolhido": "novo"},
+        {"hora": "12:08", "csv_enviado": 7254, "mestre_anterior": 10921, "mestre_atual": 7254, "valor_escolhido": "novo"},
+        {"hora": "12:09", "csv_enviado": 7260, "mestre_anterior": 11014, "mestre_atual": 11014, "valor_escolhido": "antigo"},
+        {"hora": "12:35", "csv_enviado": 7854, "mestre_anterior": 12189, "mestre_atual": 12189, "valor_escolhido": "antigo"},
+        {"hora": "12:36", "csv_enviado": 7922, "mestre_anterior": 12277, "mestre_atual": 7922, "valor_escolhido": "novo"},
+        {"hora": "12:38", "csv_enviado": 8002, "mestre_anterior": 12353, "mestre_atual": 12353, "valor_escolhido": "antigo"},
+        {"hora": "12:39", "csv_enviado": 8009, "mestre_anterior": 12386, "mestre_atual": 8009, "valor_escolhido": "novo"}
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "comparison_evidence",
+      "label": "Comparacao do upload, backup, mestre e API",
+      "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json"
+    },
+    {
+      "id": "chart_summary",
+      "label": "Resumo da variacao minuto a minuto por praca",
+      "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+      "query": {
+        "engine": "sqlite",
+        "language": "sql",
+        "description": "Materializa o resumo revisado da maior variacao absoluta de um minuto para o seguinte por praca.",
+        "sql": "WITH praca_steps AS (\n  SELECT 1 AS ordem, 'Campinas' AS praca, 720 AS maior_variacao_1_min, 0 AS minutos_alterados\n  UNION ALL SELECT 2, 'Central', 4405, 45\n  UNION ALL SELECT 3, 'Ribeirao', 513, 0\n  UNION ALL SELECT 4, 'Sul de Minas', 217, 0\n)\nSELECT ordem, praca, maior_variacao_1_min, minutos_alterados FROM praca_steps ORDER BY ordem;",
+        "filters": ["data = 06/08/2026", "horario entre 11:45 e 13:00", "metrica = TVs unicas por minuto"],
+        "metric_definitions": ["maior_variacao_1_min: maior diferenca absoluta entre dois minutos consecutivos da mesma praca no recorte"],
+        "executed_at": "2026-08-18T18:30:00-03:00"
+      }
+    },
+    {
+      "id": "central_state_source",
+      "label": "Comparacao dos tres estados de Eptv Central",
+      "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+      "query": {
+        "engine": "sqlite",
+        "language": "sql",
+        "description": "Materializa os indicadores revisados do CSV enviado, mestre anterior e mestre atual no recorte.",
+        "sql": "WITH central_state AS (\n  SELECT 1 AS ordem, 'CSV enviado' AS estado, 7932.71 AS media, 1129 AS maior_variacao_1_min\n  UNION ALL SELECT 2, 'Mestre anterior', 11331.63, 1095\n  UNION ALL SELECT 3, 'Mestre atual misturado', 9252.50, 4405\n)\nSELECT estado, media, maior_variacao_1_min FROM central_state ORDER BY ordem;",
+        "filters": ["praca = Eptv Central", "data = 06/08/2026", "horario entre 11:45 e 13:00"],
+        "metric_definitions": ["media: media aritmetica das 76 observacoes por minuto", "maior_variacao_1_min: maior diferenca absoluta entre minutos consecutivos"],
+        "executed_at": "2026-08-18T18:30:00-03:00"
+      }
+    },
+    {
+      "id": "examples_source",
+      "label": "Amostra auditavel de minutos alternados",
+      "path": "outputs/diagnostico-tv-unicas-central-2026-08-06/evidence.json",
+      "query": {
+        "engine": "sqlite",
+        "language": "sql",
+        "description": "Materializa uma amostra revisada de minutos consecutivos em que o mestre escolheu valores antigos e novos.",
+        "sql": "WITH examples AS (\n  SELECT 1 AS ordem, '11:51' AS hora, 7049 AS csv_enviado, 9288 AS mestre_anterior, 9288 AS mestre_atual, 'antigo' AS valor_escolhido\n  UNION ALL SELECT 2, '11:52', 7166, 9396, 7166, 'novo'\n  UNION ALL SELECT 3, '12:08', 7254, 10921, 7254, 'novo'\n  UNION ALL SELECT 4, '12:09', 7260, 11014, 11014, 'antigo'\n  UNION ALL SELECT 5, '12:35', 7854, 12189, 12189, 'antigo'\n  UNION ALL SELECT 6, '12:36', 7922, 12277, 7922, 'novo'\n  UNION ALL SELECT 7, '12:38', 8002, 12353, 12353, 'antigo'\n  UNION ALL SELECT 8, '12:39', 8009, 12386, 8009, 'novo'\n)\nSELECT hora, csv_enviado, mestre_anterior, mestre_atual, valor_escolhido FROM examples ORDER BY ordem;",
+        "filters": ["praca = Eptv Central", "data = 06/08/2026", "amostra de trocas entre curvas"],
+        "metric_definitions": ["valor_escolhido: identifica se o mestre atual reteve o valor do CSV enviado ou do mestre anterior"],
+        "executed_at": "2026-08-18T18:30:00-03:00"
+      }
+    }
+  ]
+}

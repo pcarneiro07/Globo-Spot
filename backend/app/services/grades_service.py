@@ -143,7 +143,7 @@ def load_all_grades_raw() -> pd.DataFrame:
     """
     Lê todos os XLSX de grade em data/grades.
 
-    Esta função permanece como fallback CSV/Excel.
+    Esta função implementa a leitura da grade no modo CSV/Excel.
 
     Quando GLOBOSPOT_DATA_BACKEND=synapse, a leitura da grade acontece
     em load_grades_for_years(), via SynapseRepository.
@@ -311,19 +311,12 @@ def load_grades_for_years(years_try: List[int]) -> pd.DataFrame:
     - lê std.grades
     - já devolve a grade no formato normalizado
     """
-    settings = get_settings()
+    # A origem Ã© sempre escolhida pela factory. Falhas permanecem explÃ­citas
+    # e nunca provocam troca silenciosa entre Synapse e arquivos locais.
+    from app.repositories.factory import get_repository
 
-    if settings.use_synapse:
-        try:
-            from app.repositories.factory import get_repository
-
-            repo = get_repository()
-            return repo.get_grades_for_years(years_try)
-        except Exception:
-            return pd.DataFrame(columns=GRADE_RESOLVED_COLUMNS)
-
-    raw = load_all_grades_raw()
-    return resolve_grade_dates(raw, years_try)
+    repo = get_repository()
+    return repo.get_grades_for_years(years_try)
 
 
 def apply_grade_filters(

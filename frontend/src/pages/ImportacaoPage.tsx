@@ -1,5 +1,3 @@
-// frontend/src/pages/ImportacaoPage.tsx
-
 import { useState } from "react";
 import { UploadCloud } from "lucide-react";
 
@@ -7,10 +5,16 @@ import ChartCard from "../components/ChartCard";
 import LoadingState from "../components/LoadingState";
 import {
   checkDuplicates,
+  commitImport,
   extractUploadToken,
+  getApiErrorMessage,
   importPreview
 } from "../services/api";
-import type { DuplicateCheckResponse, ImportPreviewResponse } from "../types/globospot";
+import type {
+  DuplicateCheckResponse,
+  ImportCommitResponse,
+  ImportPreviewResponse
+} from "../types/globospot";
 import { formatNumber } from "../utils/format";
 
 export default function ImportacaoPage() {
@@ -18,9 +22,18 @@ export default function ImportacaoPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateCheckResponse | null>(null);
+  const [commitResult, setCommitResult] = useState<ImportCommitResponse | null>(null);
   const [uploadToken, setUploadToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  function resetResult() {
+    setPreview(null);
+    setDuplicates(null);
+    setCommitResult(null);
+    setUploadToken(null);
+    setErro(null);
+  }
 
   async function handlePreview() {
     if (files.length === 0) {
@@ -32,19 +45,50 @@ export default function ImportacaoPage() {
       setLoading(true);
       setErro(null);
       setDuplicates(null);
+      setCommitResult(null);
 
       const response = await importPreview(kind, files);
-      const token = extractUploadToken(response.message);
+      const token = response.upload_token ?? extractUploadToken(response.message);
 
       setPreview(response);
       setUploadToken(token);
 
       if (token) {
-        const dup = await checkDuplicates(kind, token);
-        setDuplicates(dup);
+        const duplicateResponse = await checkDuplicates(kind, token);
+        setDuplicates(duplicateResponse);
       }
     } catch (error) {
-      setErro(error instanceof Error ? error.message : "Erro na importação.");
+      setErro(getApiErrorMessage(error, "Erro na importação."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCommit() {
+    if (!uploadToken || !duplicates) return;
+
+    let allowReplace = false;
+    if (duplicates.duplicated_rows > 0) {
+      allowReplace = window.confirm(
+        `Foram encontrados ${formatNumber(duplicates.duplicated_rows)} conflitos. ` +
+          "Deseja substituir os registros existentes pelos valores novos?"
+      );
+      if (!allowReplace) return;
+    }
+
+    try {
+      setLoading(true);
+      setErro(null);
+      setCommitResult(null);
+      const response = await commitImport(kind, uploadToken, allowReplace);
+      setCommitResult(response);
+      if (!response.success) {
+        setErro(response.message || "A importação não foi concluída.");
+        return;
+      }
+      setUploadToken(null);
+    } catch (error) {
+      setErro(getApiErrorMessage(error, "Erro ao confirmar a importação."));
     } finally {
       setLoading(false);
     }
@@ -54,7 +98,7 @@ export default function ImportacaoPage() {
     <div className="space-y-6">
       <ChartCard
         title="Importação"
-        subtitle="Preview e checagem de duplicados. Esta tela ainda não executa commit nos mestres."
+        subtitle="Preview, validação, checagem de duplicados e atualização segura dos mestres."
       >
         <div className="grid gap-4 md:grid-cols-[240px_1fr_auto] md:items-end">
           <label className="space-y-1.5">
@@ -67,9 +111,7 @@ export default function ImportacaoPage() {
               value={kind}
               onChange={(event) => {
                 setKind(event.target.value as "spot" | "totais");
-                setPreview(null);
-                setDuplicates(null);
-                setUploadToken(null);
+                resetResult();
               }}
             >
               <option value="spot">TVs Únicas / Spot</option>
@@ -89,9 +131,7 @@ export default function ImportacaoPage() {
               accept=".csv,text/csv"
               onChange={(event) => {
                 setFiles(Array.from(event.target.files ?? []));
-                setPreview(null);
-                setDuplicates(null);
-                setUploadToken(null);
+                resetResult();
               }}
             />
           </label>
@@ -99,7 +139,8 @@ export default function ImportacaoPage() {
           <button
             type="button"
             onClick={handlePreview}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-globospot-blue to-globospot-blue2 px-5 py-3 text-sm font-bold text-white shadow-card"
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-globospot-blue to-globospot-blue2 px-5 py-3 text-sm font-bold text-white shadow-card disabled:cursor-not-allowed disabled:opacity-60"
           >
             <UploadCloud className="h-4 w-4" />
             Gerar preview
@@ -107,10 +148,23 @@ export default function ImportacaoPage() {
         </div>
 
         <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-globospot-muted">
-          Segurança: esta tela faz apenas <strong className="text-white">preview</strong> e{" "}
-          <strong className="text-white">checagem de duplicados</strong>. O commit fica bloqueado
-          nesta primeira versão do front.
+          Segurança: o commit cria backup, grava de forma atômica e bloqueia conflitos sem
+          confirmação de substituição.
         </div>
+
+        {uploadToken && duplicates && (
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handleCommit}
+              disabled={loading || (preview?.summary.valid_rows ?? 0) === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-globospot-blue to-globospot-blue2 px-5 py-3 text-sm font-bold text-white shadow-card disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <UploadCloud className="h-4 w-4" />
+              Confirmar importação
+            </button>
+          </div>
+        )}
       </ChartCard>
 
       {erro && (
@@ -119,21 +173,28 @@ export default function ImportacaoPage() {
         </div>
       )}
 
+      {commitResult?.success && (
+        <div className="rounded-3xl border border-globospot-green/25 bg-globospot-green/10 p-4 text-globospot-green">
+          {commitResult.message} Inseridas: {formatNumber(commitResult.inserted_rows)} ·
+          Substituídas: {formatNumber(commitResult.replaced_rows)} · Operação: {commitResult.operation_id}
+        </div>
+      )}
+
       {loading && <LoadingState label="Processando arquivo..." />}
 
       {preview && (
         <section className="grid gap-4 md:grid-cols-4">
           <div className="glass-panel rounded-3xl p-5">
-            <div className="text-sm text-globospot-muted">Linhas padronizadas</div>
+            <div className="text-sm text-globospot-muted">Linhas válidas</div>
             <div className="mt-2 text-3xl font-black">
-              {formatNumber(preview.summary.standardized_rows)}
+              {formatNumber(preview.summary.valid_rows)}
             </div>
           </div>
 
           <div className="glass-panel rounded-3xl p-5">
-            <div className="text-sm text-globospot-muted">Praças detectadas</div>
+            <div className="text-sm text-globospot-muted">Linhas rejeitadas</div>
             <div className="mt-2 text-3xl font-black">
-              {preview.summary.pracas_detectadas.length}
+              {formatNumber(preview.summary.rejected_rows)}
             </div>
           </div>
 
@@ -153,12 +214,6 @@ export default function ImportacaoPage() {
         </section>
       )}
 
-      {uploadToken && (
-        <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-sm text-globospot-muted">
-          Upload token temporário: <span className="font-mono text-white">{uploadToken}</span>
-        </div>
-      )}
-
       {duplicates && (
         <ChartCard title="Checagem de duplicados" subtitle="Resumo por praça.">
           <div className="grid gap-3 md:grid-cols-4">
@@ -169,6 +224,58 @@ export default function ImportacaoPage() {
               </div>
             ))}
           </div>
+
+          {duplicates.sample.length > 0 && (
+            <div className="mt-4 max-h-[360px] overflow-auto">
+              <table className="table-base">
+                <thead className="sticky top-0 bg-globospot-panel">
+                  <tr>
+                    <th>Praça</th>
+                    <th>Chave</th>
+                    <th>Tipo</th>
+                    <th>Valor anterior</th>
+                    <th>Valor novo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {duplicates.sample.map((row, index) => (
+                    <tr key={`${row.praca}-${row.key}-${row.conflict_type}-${index}`}>
+                      <td>{row.praca.replace("Eptv ", "")}</td>
+                      <td>{row.key}</td>
+                      <td>{row.conflict_type === "master" ? "Mestre" : "No upload"}</td>
+                      <td>{formatNumber(row.old)}</td>
+                      <td>{formatNumber(row.new)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </ChartCard>
+      )}
+
+      {preview && preview.rejected_preview.length > 0 && (
+        <ChartCard title="Linhas rejeitadas" subtitle="Amostra com o motivo de cada rejeição.">
+          <div className="max-h-[360px] overflow-auto">
+            <table className="table-base">
+              <thead className="sticky top-0 bg-globospot-panel">
+                <tr>
+                  <th>Arquivo</th>
+                  <th>Linha</th>
+                  <th>Motivo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rejected_preview.map((row, index) => (
+                  <tr key={`${row.source_file}-${row.row_number}-${index}`}>
+                    <td>{row.source_file}</td>
+                    <td>{row.row_number}</td>
+                    <td>{row.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </ChartCard>
       )}
 
@@ -178,17 +285,16 @@ export default function ImportacaoPage() {
             <table className="table-base">
               <thead className="sticky top-0 bg-globospot-panel">
                 <tr>
-                  {Object.keys(preview.preview[0] ?? {}).map((col) => (
-                    <th key={col}>{col}</th>
+                  {Object.keys(preview.preview[0] ?? {}).map((column) => (
+                    <th key={column}>{column}</th>
                   ))}
                 </tr>
               </thead>
-
               <tbody>
-                {preview.preview.map((row, idx) => (
-                  <tr key={idx}>
-                    {Object.keys(preview.preview[0] ?? {}).map((col) => (
-                      <td key={col}>{String(row[col] ?? "—")}</td>
+                {preview.preview.map((row, index) => (
+                  <tr key={index}>
+                    {Object.keys(preview.preview[0] ?? {}).map((column) => (
+                      <td key={column}>{String(row[column] ?? "—")}</td>
                     ))}
                   </tr>
                 ))}

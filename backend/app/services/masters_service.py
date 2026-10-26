@@ -121,7 +121,11 @@ def read_master_spot(praca: str) -> pd.DataFrame:
     return df[TVS_UNICAS_OUTPUT_COLUMNS].copy()
 
 
-def write_master_spot(praca: str, df: pd.DataFrame) -> None:
+def write_master_spot(
+    praca: str,
+    df: pd.DataFrame,
+    create_backup: bool = True,
+) -> None:
     """
     Grava mestre legado de TVs Únicas preservando estrutura.
     """
@@ -135,7 +139,7 @@ def write_master_spot(praca: str, df: pd.DataFrame) -> None:
     out = out.dropna(subset=["dt", TVS_UNICAS_METRIC_COL])
     out = out[TVS_UNICAS_OUTPUT_COLUMNS].sort_values("dt")
 
-    if settings.ENABLE_BACKUP_BEFORE_WRITE:
+    if create_backup and settings.ENABLE_BACKUP_BEFORE_WRITE:
         backup_file_if_exists(path, settings.backups_dir, suffix="spot")
 
     atomic_write_csv(out, path, encoding="utf-8")
@@ -207,7 +211,11 @@ def read_master_totais(praca: str) -> pd.DataFrame:
     return out[out["Praça"] == praca][TVS_TOTAIS_OUTPUT_COLUMNS].copy()
 
 
-def write_master_totais(praca: str, df: pd.DataFrame) -> None:
+def write_master_totais(
+    praca: str,
+    df: pd.DataFrame,
+    create_backup: bool = True,
+) -> None:
     """
     Grava mestre legado de TVs Totais preservando estrutura.
     """
@@ -221,7 +229,7 @@ def write_master_totais(praca: str, df: pd.DataFrame) -> None:
     out = out.dropna(subset=["Data", "Valor"])
     out = out[TVS_TOTAIS_OUTPUT_COLUMNS].sort_values("Data")
 
-    if settings.ENABLE_BACKUP_BEFORE_WRITE:
+    if create_backup and settings.ENABLE_BACKUP_BEFORE_WRITE:
         backup_file_if_exists(path, settings.backups_dir, suffix="totais")
 
     atomic_write_csv(out, path, encoding="utf-8")

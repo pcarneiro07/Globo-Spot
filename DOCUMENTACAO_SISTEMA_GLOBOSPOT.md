@@ -48,15 +48,17 @@ Frontend:
 
 Backend:
 
-```bash
-cd backend
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```powershell
+Set-Location -LiteralPath "C:\Users\vcp19001539\EPTV CAMPINAS - EMPRESA PAULISTA DE TELEVISAO S.A\BI EPTV - Documentos\2026\GloboSpot\Painel GloboSpot\backend"
+& ".\.venv\Scripts\Activate.ps1"
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Frontend:
 
-```bash
-cd frontend
+```powershell
+Set-Location -LiteralPath "C:\Users\vcp19001539\EPTV CAMPINAS - EMPRESA PAULISTA DE TELEVISAO S.A\BI EPTV - Documentos\2026\GloboSpot\Painel GloboSpot\frontend"
+npm install
 npm run dev
 ```
 
@@ -74,6 +76,10 @@ Principais variaveis:
 
 - `GLOBOSPOT_DATA_BACKEND=csv|synapse`
 - `GLOBOSPOT_DATA_DIR`
+- `GLOBOSPOT_MAX_UPLOAD_MB`
+- `GLOBOSPOT_IMPORT_UPLOAD_TTL_MINUTES`
+- `GLOBOSPOT_ENABLE_BACKUP_BEFORE_WRITE`
+- `GLOBOSPOT_ENABLE_IMPORT_LOG`
 - `SYNAPSE_TENANT_ID`
 - `SYNAPSE_CLIENT_ID`
 - `SYNAPSE_CLIENT_SECRET`
@@ -119,7 +125,7 @@ Modo Synapse:
 - `std.tvs_totais_historico`
 - `std.grades`
 
-O repositorio ativo e escolhido em `backend/app/repositories/factory.py`, conforme `GLOBOSPOT_DATA_BACKEND`.
+O repositorio ativo e escolhido em `backend/app/repositories/factory.py`, conforme `GLOBOSPOT_DATA_BACKEND`. Nao existe troca silenciosa de fonte: um modo invalido ou um metodo ausente gera erro explicito.
 
 ## Backend: endpoints
 
@@ -137,7 +143,7 @@ O repositorio ativo e escolhido em `backend/app/repositories/factory.py`, confor
 - `POST /api/praca-caderno/comparacao`: comparacao Spot x Instar.
 - `POST /api/importacao/preview`: preview de upload CSV.
 - `POST /api/importacao/check-duplicates`: checagem de duplicados.
-- `POST /api/importacao/commit`: grava upload nos mestres. Existe no backend, mas o frontend atual nao chama commit.
+- `POST /api/importacao/commit`: confirma a importacao e grava o upload nos mestres.
 
 ## Filtros globais
 
@@ -348,7 +354,7 @@ Correcao manual:
 
 ## Importacao
 
-A importacao padroniza CSVs e checa duplicados.
+A importacao padroniza CSVs, rejeita linhas invalidas com motivo, checa duplicados e permite confirmar a gravacao pela interface.
 
 Tipos:
 
@@ -357,25 +363,37 @@ Tipos:
 
 Fluxo backend:
 
-1. `/preview`: recebe CSVs, padroniza e salva upload temporario em `data/.runtime_uploads`.
-2. Retorna `upload_token` dentro de `message`.
-3. `/check-duplicates`: compara upload temporario com mestres locais.
-4. `/commit`: grava nos mestres, se permitido.
+1. `/preview`: recebe um ou mais CSVs, valida o limite total configurado, normaliza e salva o lote temporario em `data/.runtime_uploads`.
+2. Retorna `upload_token`, contagens de linhas validas/rejeitadas e amostras com os motivos de rejeicao.
+3. `/check-duplicates`: detecta conflitos dentro do arquivo, entre arquivos e contra os mestres locais.
+4. `/commit`: grava o lote se permitido e consome o token depois do sucesso.
+
+Contrato de entrada de TVs Unicas:
+
+- `dt_original_format`: data/hora convertida e truncada para o minuto.
+- `emissora_bool`: Campinas, Ribeirao, Central ou Sul de Minas, aceitando variacoes de caixa, acento e espaco dos nomes `Eptv ... - Estimado`.
+- `qt_unique_devices_spot_por_emissora`: inteiro maior ou igual a zero.
+
+O CSV pode usar UTF-8 com BOM e separador por virgula. A chave logica e praca + minuto. Praca desconhecida, data invalida, valor nao inteiro ou negativo sao rejeitados explicitamente e nunca entram no mestre.
 
 Regras de commit:
 
 - Se houver duplicados e `allow_replace=false`, nao grava.
-- Se `allow_replace=true`, linhas novas substituem antigas.
-- Antes de gravar, cria backup quando habilitado.
-- Escrita e atomica: grava temporario e substitui o destino no final.
-- Gera log JSON em `data/import_logs`.
+- Se `allow_replace=true`, a ultima linha do lote substitui a anterior; valores nunca sao somados.
+- Antes de gravar, cria backup da operacao em `data/backups/import_<operation_id>` quando habilitado.
+- Cada arquivo e escrito em temporario e substituido atomicamente.
+- Uma falha em qualquer praca restaura todas as pracas tocadas usando snapshots de `data/.runtime_transactions`.
+- Apos a escrita, valida novamente a unicidade da chave e os valores.
+- Gera log JSON em `data/import_logs`, com operacao, fontes, hashes, periodo, pracas e contagens.
+- Tokens expiram conforme `GLOBOSPOT_IMPORT_UPLOAD_TTL_MINUTES`, sao de uso unico e sao removidos apos commit bem-sucedido.
+- Depois do commit, somente os caches locais afetados sao invalidados; a proxima consulta rele o mestre sem reiniciar a API.
 
 Frontend atual:
 
-- Faz preview.
-- Checa duplicados.
-- Mostra token.
-- Nao executa commit.
+- Faz preview e mostra validas, rejeitadas e duplicadas.
+- Mostra amostras dos conflitos e das rejeicoes.
+- Solicita confirmacao antes de substituir conflitos.
+- Executa o commit real e mostra sucesso ou o erro retornado pelo backend.
 
 ## Status das bases
 
@@ -415,7 +433,7 @@ Rotas:
 - `/programas`: analise de programas e cards.
 - `/diario`: diario, graficos automaticos e exportacao PowerPoint.
 - `/comparacao-praca-caderno`: Spot x Instar.
-- `/importacao`: preview e duplicados de CSV.
+- `/importacao`: preview, duplicados e commit de CSV.
 
 API base:
 
@@ -434,5 +452,6 @@ Filtros padrao:
 - Nao enviar `.env` com segredos para terceiros.
 - `frontend/dist`, `frontend/node_modules`, `backend/__pycache__`, `backend/runtime` e outputs de diagnostico sao artefatos ou dependencias, nao codigo principal.
 - O backend cria pastas auxiliares na inicializacao, mas nao altera CSVs mestres ao subir.
-- O commit de importacao existe no backend e pode alterar mestres; a UI atual nao chama essa operacao.
-- A documentacao foi feita por leitura estatica do codigo e da estrutura do projeto.
+- O commit de importacao altera os mestres locais; mantenha backup e log habilitados.
+- A importacao pela interface cobre TVs Unicas e TVs Totais. Grades continuam em `data/grades/*.xlsx` e Instar/Ibope em `data/instar/**`.
+- Alterar `GLOBOSPOT_DATA_BACKEND` exige reiniciar o backend; importar CSV nao exige reinicio.

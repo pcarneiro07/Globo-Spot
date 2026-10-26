@@ -1,6 +1,11 @@
 # backend/app/routers/importacao.py
 
+from __future__ import annotations
+
+import json
+import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List
 
@@ -15,167 +20,205 @@ from app.core.schemas import (
     ImportPreviewResponse,
 )
 from app.services.importacao_service import (
+    ImportCommitContext,
+    ImportNormalizationResult,
+    ImportSourceFile,
     build_duplicate_response,
     build_import_preview,
     commit_import_dataframe,
     parse_upload_bytes,
 )
+from app.services.io_service import atomic_write_csv, write_json_log
+
 
 router = APIRouter(prefix="/importacao", tags=["Importação"])
+TOKEN_RE = re.compile(r"^(spot|totais)_[a-f0-9]{32}$")
 
-
-# ============================================================
-# Helpers internos do router
-# ============================================================
 
 def _runtime_upload_dir() -> Path:
-    """
-    Pasta temporária para uploads padronizados.
-
-    Não altera os CSVs mestres.
-    Serve apenas para guardar o dataframe padronizado entre:
-    - preview;
-    - checagem de duplicados;
-    - commit.
-    """
     settings = get_settings()
     tmp_dir = settings.resolved_data_dir / ".runtime_uploads"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     return tmp_dir
 
 
-def _token_path(upload_token: str) -> Path:
-    safe = str(upload_token).strip().replace("/", "").replace("\\", "")
-    return _runtime_upload_dir() / f"{safe}.csv"
-
-
-def _save_pending_upload(kind: ImportKind, df: pd.DataFrame) -> str:
-    token = f"{kind.value}_{uuid.uuid4().hex}"
-    path = _token_path(token)
-    df.to_csv(path, index=False, encoding="utf-8")
+def _safe_token(upload_token: str) -> str:
+    token = str(upload_token).strip().lower()
+    if not TOKEN_RE.fullmatch(token):
+        raise HTTPException(status_code=400, detail="Token de upload inválido.")
     return token
 
 
-def _load_pending_upload(upload_token: str, kind: ImportKind) -> pd.DataFrame:
-    path = _token_path(upload_token)
+def _token_paths(upload_token: str) -> tuple[Path, Path]:
+    token = _safe_token(upload_token)
+    root = _runtime_upload_dir()
+    return root / f"{token}.csv", root / f"{token}.json"
 
-    if not path.exists():
+
+def _delete_pending_upload(upload_token: str) -> None:
+    data_path, metadata_path = _token_paths(upload_token)
+    data_path.unlink(missing_ok=True)
+    metadata_path.unlink(missing_ok=True)
+
+
+def cleanup_expired_uploads() -> int:
+    root = _runtime_upload_dir()
+    now = datetime.now(timezone.utc)
+    removed = 0
+    for metadata_path in root.glob("*.json"):
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            expires_at = datetime.fromisoformat(str(metadata["expires_at"]))
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at > now:
+                continue
+            token = metadata_path.stem
+            data_path = root / f"{token}.csv"
+            data_path.unlink(missing_ok=True)
+            metadata_path.unlink(missing_ok=True)
+            removed += 1
+        except Exception:
+            age_seconds = now.timestamp() - metadata_path.stat().st_mtime
+            ttl_seconds = max(1, get_settings().IMPORT_UPLOAD_TTL_MINUTES) * 60
+            if age_seconds > ttl_seconds:
+                (root / f"{metadata_path.stem}.csv").unlink(missing_ok=True)
+                metadata_path.unlink(missing_ok=True)
+                removed += 1
+
+    ttl_seconds = max(1, get_settings().IMPORT_UPLOAD_TTL_MINUTES) * 60
+    for data_path in root.glob("*.csv"):
+        if not data_path.with_suffix(".json").exists():
+            age_seconds = now.timestamp() - data_path.stat().st_mtime
+            if age_seconds > ttl_seconds:
+                data_path.unlink(missing_ok=True)
+                removed += 1
+    return removed
+
+
+def _save_pending_upload(normalized: ImportNormalizationResult) -> tuple[str, dict]:
+    cleanup_expired_uploads()
+    token = f"{normalized.kind.value}_{uuid.uuid4().hex}"
+    data_path, metadata_path = _token_paths(token)
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=max(1, get_settings().IMPORT_UPLOAD_TTL_MINUTES))
+    preview = build_import_preview(normalized.kind, normalized)
+    metadata = {
+        "token": token,
+        "kind": normalized.kind.value,
+        "created_at": now.isoformat(),
+        "expires_at": expires.isoformat(),
+        "total_rows": normalized.total_rows,
+        "valid_rows": len(normalized.dataframe),
+        "rejected_rows": len(normalized.rejected_rows),
+        "rejection_reasons": normalized.rejection_reasons,
+        "rejected_details": normalized.rejected_rows,
+        "rejected_preview": normalized.rejected_rows[:100],
+        "source_files": normalized.source_files,
+        "file_hashes": normalized.file_hashes,
+        "first_available": preview.summary.first_available,
+        "last_available": preview.summary.last_available,
+    }
+    atomic_write_csv(normalized.dataframe, data_path, encoding="utf-8")
+    write_json_log(metadata, metadata_path)
+    return token, metadata
+
+
+def _load_pending_upload(upload_token: str, kind: ImportKind) -> tuple[pd.DataFrame, dict]:
+    cleanup_expired_uploads()
+    data_path, metadata_path = _token_paths(upload_token)
+    if not data_path.exists() or not metadata_path.exists():
         raise HTTPException(
             status_code=404,
-            detail="Upload temporário não encontrado. Reenvie o arquivo.",
+            detail="Upload temporário não encontrado ou expirado. Reenvie o arquivo.",
         )
 
-    df = pd.read_csv(path, encoding="utf-8")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        expires_at = datetime.fromisoformat(str(metadata["expires_at"]))
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=f"Metadados do upload inválidos: {error}")
 
+    if expires_at <= datetime.now(timezone.utc):
+        _delete_pending_upload(upload_token)
+        raise HTTPException(status_code=410, detail="Upload temporário expirado. Reenvie o arquivo.")
+    if metadata.get("kind") != kind.value:
+        raise HTTPException(status_code=400, detail="O token não pertence ao tipo de importação informado.")
+
+    df = pd.read_csv(data_path, encoding="utf-8")
     if kind == ImportKind.spot:
         required = {"dt", "praça_identificada", "qt_unique_devices_spot_por_emissora"}
         missing = required - set(df.columns)
-
         if missing:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Upload temporário inválido para TVs Únicas. Colunas ausentes: {sorted(missing)}",
-            )
-
+            raise HTTPException(status_code=400, detail=f"Upload inválido. Colunas ausentes: {sorted(missing)}")
         df["dt"] = pd.to_datetime(df["dt"], errors="coerce").dt.floor("min")
         df["qt_unique_devices_spot_por_emissora"] = pd.to_numeric(
-            df["qt_unique_devices_spot_por_emissora"],
-            errors="coerce",
+            df["qt_unique_devices_spot_por_emissora"], errors="coerce"
         )
-
     else:
         required = {"Data", "Praça", "Valor"}
         missing = required - set(df.columns)
-
         if missing:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Upload temporário inválido para TVs Totais. Colunas ausentes: {sorted(missing)}",
-            )
-
+            raise HTTPException(status_code=400, detail=f"Upload inválido. Colunas ausentes: {sorted(missing)}")
         df["Data"] = pd.to_datetime(df["Data"], errors="coerce").dt.date
         df["Valor"] = pd.to_numeric(df["Valor"], errors="coerce")
+    return df, metadata
 
-    return df
 
-
-async def _read_upload_files(files: List[UploadFile]) -> List[bytes]:
+async def _read_upload_files(files: List[UploadFile]) -> List[ImportSourceFile]:
     if not files:
-        raise HTTPException(
-            status_code=400,
-            detail="Nenhum arquivo enviado.",
-        )
+        raise HTTPException(status_code=400, detail="Nenhum arquivo enviado.")
 
-    payloads: List[bytes] = []
-
+    settings = get_settings()
+    max_bytes = max(1, int(settings.MAX_UPLOAD_MB)) * 1024 * 1024
+    total_bytes = 0
+    payloads: list[ImportSourceFile] = []
     for file in files:
-        if not file.filename:
+        filename = Path(file.filename or "").name
+        if not filename:
             continue
-
-        if not file.filename.lower().endswith(".csv"):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Arquivo inválido: {file.filename}. Envie apenas CSV.",
-            )
-
-        content = await file.read()
-
+        if not filename.lower().endswith(".csv"):
+            raise HTTPException(status_code=400, detail=f"Arquivo inválido: {filename}. Envie apenas CSV.")
+        chunks: list[bytes] = []
+        while chunk := await file.read(1024 * 1024):
+            total_bytes += len(chunk)
+            if total_bytes > max_bytes:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Upload excede o limite configurado de {settings.MAX_UPLOAD_MB} MB.",
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
         if not content:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Arquivo vazio: {file.filename}.",
-            )
-
-        payloads.append(content)
+            raise HTTPException(status_code=400, detail=f"Arquivo vazio: {filename}.")
+        payloads.append(ImportSourceFile(filename=filename, content=content))
 
     if not payloads:
-        raise HTTPException(
-            status_code=400,
-            detail="Nenhum CSV válido foi enviado.",
-        )
-
+        raise HTTPException(status_code=400, detail="Nenhum CSV válido foi enviado.")
     return payloads
 
-
-# ============================================================
-# Rotas
-# ============================================================
 
 @router.post("/preview", response_model=ImportPreviewResponse)
 async def importacao_preview(
     kind: ImportKind = Form(...),
     files: List[UploadFile] = File(...),
 ):
-    """
-    Recebe 1 ou mais CSVs, padroniza e retorna preview.
-
-    Também salva um upload_token temporário dentro do campo message,
-    no formato:
-
-    upload_token=<token>
-
-    Esse token deve ser usado nas próximas rotas:
-    - /check-duplicates
-    - /commit
-    """
     try:
         payloads = await _read_upload_files(files)
-        df_new = parse_upload_bytes(kind=kind, files=payloads)
-        token = _save_pending_upload(kind, df_new)
-
-        response = build_import_preview(kind, df_new)
+        normalized = parse_upload_bytes(kind=kind, files=payloads)
+        token, _ = _save_pending_upload(normalized)
+        response = build_import_preview(kind, normalized)
+        response.upload_token = token
         response.message = f"Preview gerado. upload_token={token}"
-
         return response
-
     except HTTPException:
         raise
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Erro ao gerar preview de importação: {exc}",
-        )
+    except (KeyError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Erro ao gerar preview de importação: {error}")
 
 
 @router.post("/check-duplicates", response_model=DuplicateCheckResponse)
@@ -183,23 +226,13 @@ def importacao_check_duplicates(
     kind: ImportKind = Form(...),
     upload_token: str = Form(...),
 ):
-    """
-    Checa duplicados do upload temporário contra os mestres legados.
-
-    Não grava nada nos mestres.
-    """
     try:
-        df_new = _load_pending_upload(upload_token, kind)
+        df_new, _ = _load_pending_upload(upload_token, kind)
         return build_duplicate_response(kind, df_new)
-
     except HTTPException:
         raise
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Erro ao checar duplicados: {exc}",
-        )
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Erro ao checar duplicados: {error}")
 
 
 @router.post("/commit", response_model=ImportCommitResponse)
@@ -208,36 +241,27 @@ def importacao_commit(
     upload_token: str = Form(...),
     allow_replace: bool = Form(False),
 ):
-    """
-    Grava o upload nos CSVs mestres legados.
-
-    Regras:
-    - Se houver duplicados e allow_replace=False, não grava.
-    - Se houver duplicados e allow_replace=True, novo prevalece.
-    - Os nomes/estrutura dos mestres são preservados.
-    - O service de escrita faz backup e escrita atômica quando habilitado.
-    """
     try:
-        df_new = _load_pending_upload(upload_token, kind)
+        df_new, metadata = _load_pending_upload(upload_token, kind)
+        context = ImportCommitContext(
+            source_files=list(metadata.get("source_files", [])),
+            file_hashes=dict(metadata.get("file_hashes", {})),
+            rejected_rows=int(metadata.get("rejected_rows", 0)),
+            rejection_reasons=dict(metadata.get("rejection_reasons", {})),
+            rejected_details=list(metadata.get("rejected_details", [])),
+            first_available=metadata.get("first_available"),
+            last_available=metadata.get("last_available"),
+        )
         response = commit_import_dataframe(
             kind=kind,
             df_new=df_new,
             allow_replace=allow_replace,
+            context=context,
         )
-
         if response.success:
-            try:
-                _token_path(upload_token).unlink(missing_ok=True)
-            except Exception:
-                pass
-
+            _delete_pending_upload(upload_token)
         return response
-
     except HTTPException:
         raise
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Erro ao concluir importação: {exc}",
-        )
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Erro ao concluir importação: {error}")

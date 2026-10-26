@@ -19,7 +19,7 @@ def read_csv_robust_from_bytes(data: bytes) -> pd.DataFrame:
     Compatível com uploads vindos do frontend.
     """
     try:
-        text = data.decode("utf-8")
+        text = data.decode("utf-8-sig")
         return pd.read_csv(io.StringIO(text))
     except UnicodeDecodeError:
         pass
@@ -79,6 +79,34 @@ def atomic_write_csv(
 
     try:
         df.to_csv(tmp_path, index=False, encoding=encoding)
+        os.replace(tmp_path, target)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass
+
+
+def atomic_restore_file(
+    source_path: Union[str, Path],
+    target_path: Union[str, Path],
+) -> None:
+    """Restaura um arquivo por substituicao atomica no diretorio de destino."""
+    source = Path(source_path)
+    target = Path(target_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.stem}__restore_",
+        suffix=".tmp",
+        dir=str(target.parent),
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+
+    try:
+        shutil.copy2(source, tmp_path)
         os.replace(tmp_path, target)
     finally:
         if tmp_path.exists():

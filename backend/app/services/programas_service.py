@@ -131,7 +131,7 @@ def _load_spot_periods_for_programas(request: ProgramasRequest):
     Carrega TVs Únicas já filtradas na fonte ativa.
 
     CSV:
-    - fallback local.
+    - consulta o CsvRepository selecionado pela factory.
 
     Synapse:
     - query filtrada por praça/data/dia da semana/horário.

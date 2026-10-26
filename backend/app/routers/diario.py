@@ -14,7 +14,7 @@ def diario(request: DiarioRequest):
     Calcula a visão Diário:
 
     - tabela completa de programas;
-    - gráficos automáticos de Bom Dia Cidade, EPTV1, Globo Esporte e EPTV2;
+    - gráficos automáticos dos produtos candidatos presentes na grade de referência;
     - janela de 15 minutos antes e depois de cada programa;
     - em Sul de Minas, não inclui Globo Esporte.
     """
