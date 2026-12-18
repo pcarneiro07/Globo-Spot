@@ -388,10 +388,10 @@ function createProgramChartOption(
     },
 
     grid: {
-      left: 64,
-      right: 28,
-      top: 52,
-      bottom: 46,
+      left: 12,
+      right: 20,
+      top: 36,
+      bottom: 20,
       containLabel: true
     },
 
@@ -402,6 +402,7 @@ function createProgramChartOption(
       axisLabel: {
         color: AXIS_TEXT,
         interval: labelInterval,
+        hideOverlap: true,
         fontSize: 12
       },
       axisLine: {
@@ -724,7 +725,7 @@ export default function DiarioPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 [container-type:inline-size]">
       <section className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-globospot-blue2">
@@ -839,7 +840,7 @@ export default function DiarioPage() {
 
             {programCharts.length >
             0 ? (
-              <div className="grid gap-5 xl:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 [@container(min-width:64rem)]:grid-cols-2">
                 {programCharts.map(
                   (chart) => (
                     <div
@@ -880,7 +881,7 @@ function DiarioTable({
   programas: DiarioProgramRow[];
 }) {
   return (
-    <table className="min-w-[880px] w-full table-fixed border-collapse text-[17px]">
+    <table className="w-full min-w-[640px] table-fixed border-collapse text-sm lg:text-base">
       <colgroup>
         <col className="w-[40%]" />
         <col className="w-[15%]" />
@@ -900,7 +901,7 @@ function DiarioTable({
           ].map((header) => (
             <th
               key={header}
-              className="px-3 py-3 text-sm font-black uppercase tracking-wide text-globospot-muted"
+              className="px-3 py-2 text-xs font-black uppercase tracking-wide text-globospot-muted"
             >
               {header}
             </th>
@@ -941,31 +942,31 @@ function DiarioRow({
 }) {
   return (
     <tr className="border-t border-white/10 transition hover:bg-white/[0.03]">
-      <td className="px-3 py-2.5 font-bold text-white">
+      <td className="break-words px-3 py-2 font-bold text-white">
         {row.programa}
       </td>
 
-      <td className="whitespace-nowrap px-3 py-2.5 text-[16px] font-semibold text-globospot-muted">
+      <td className="whitespace-nowrap px-3 py-2 font-semibold text-globospot-muted">
         {row.hora_inicio}–
         {row.hora_fim}
       </td>
 
-      <td className="whitespace-nowrap px-3 py-2.5 font-bold text-white">
+      <td className="whitespace-nowrap px-3 py-2 font-bold text-white">
         {formatNumber(
           row.ref_value
         )}
       </td>
 
-      <td className="whitespace-nowrap px-3 py-2.5 font-bold text-white">
+      <td className="whitespace-nowrap px-3 py-2 font-bold text-white">
         {formatNumber(
           row.comp_value
         )}
       </td>
 
-      <td className="whitespace-nowrap px-3 py-2.5">
+      <td className="whitespace-nowrap px-3 py-2">
         <span
           className={[
-            "inline-flex min-w-[76px] justify-center rounded-xl px-3 py-1.5 text-[16px] font-black leading-none",
+            "inline-flex min-w-[64px] justify-center rounded-xl px-2 py-1.5 font-black leading-none",
             variationClass(
               row.delta_pct
             ),
@@ -1019,7 +1020,7 @@ function ProgramChartPanel({
         </span>
       }
     >
-      <div className="mb-3 grid grid-cols-3 gap-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 [@container(min-width:27rem)]:grid-cols-3">
         <ProgramMetric
           label="Referência do Programa"
           value={formatNumber(
@@ -1040,12 +1041,10 @@ function ProgramChartPanel({
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl bg-white p-3">
+      <div className="overflow-hidden rounded-2xl bg-white p-2">
         <ReactECharts
           option={chartOption}
-          style={{
-            height: 430
-          }}
+          style={{ height: "clamp(300px, 48vh, 430px)" }}
           opts={{
             renderer: "svg"
           }}
